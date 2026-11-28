@@ -12,8 +12,14 @@ function friendlyError(error) {
   if (error?.status === 429 || /rate|too many/i.test(message)) {
     return "Too many attempts. Wait a minute and try again.";
   }
-  if (/invalid|phone/i.test(message)) {
+  if (/invalid|phone/i.test(message) && !/email/i.test(message)) {
     return "That mobile number can't receive a code. Check it and try again.";
+  }
+  if (/email/i.test(message) && /invalid/i.test(message)) {
+    return "That email can't receive a code. Check it and try again.";
+  }
+  if (/email/i.test(message) && /rate/i.test(message)) {
+    return "Email rate limit exceeded. Try again later.";
   }
   if (/token|expired/i.test(message)) {
     return "That code isn't valid any more. Request a new one.";
@@ -25,8 +31,11 @@ export default function Login() {
   const { configured, session } = useAuth();
   const navigate = useNavigate();
 
+  const [authType, setAuthType] = useState("phone");
   const [step, setStep] = useState("phone");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState("");
@@ -35,6 +44,7 @@ export default function Login() {
   const digits = phone.replace(/\D/g, "").slice(0, 10);
   const phoneValid = digits.length === 10;
   const e164 = `${COUNTRY_CODE}${digits}`;
+  const emailValid = Boolean(email) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   useEffect(() => {
     if (session) navigate("/", { replace: true });
@@ -48,11 +58,18 @@ export default function Login() {
 
   const sendCode = async (event) => {
     event?.preventDefault();
-    if (!configured || !phoneValid || busy) return;
+    if (!configured || busy) return;
+    if (authType === "phone" && !phoneValid) return;
+    if (authType === "email" && !emailValid) return;
     setBusy("send");
     setError("");
     try {
-      const { error: sendError } = await supabase.auth.signInWithOtp({ phone: e164 });
+      let sendError;
+      if (authType === "phone") {
+        ({ error: sendError } = await supabase.auth.signInWithOtp({ phone: e164 }));
+      } else {
+        ({ error: sendError } = await supabase.auth.signInWithOtp({ email }));
+      }
       if (sendError) throw sendError;
       setStep("code");
       setSeconds(30);
@@ -69,11 +86,20 @@ export default function Login() {
     setBusy("verify");
     setError("");
     try {
-      const { error: verifyError } = await supabase.auth.verifyOtp({
-        phone: e164,
-        token: code,
-        type: "sms",
-      });
+      let verifyError;
+      if (authType === "phone") {
+        ({ error: verifyError } = await supabase.auth.verifyOtp({
+          phone: e164,
+          token: code,
+          type: "sms",
+        }));
+      } else {
+        ({ error: verifyError } = await supabase.auth.verifyOtp({
+          email,
+          token: code,
+          type: "email",
+        }));
+      }
       if (verifyError) throw verifyError;
     } catch (verifyFailure) {
       setError(friendlyError(verifyFailure));
@@ -82,13 +108,66 @@ export default function Login() {
     }
   };
 
+  const signInWithPassword = async (event) => {
+    event?.preventDefault();
+    if (!configured || !emailValid || password.length < 1 || busy) return;
+    setBusy("signin");
+    setError("");
+    try {
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (signInError) throw signInError;
+    } catch (signInFailure) {
+      setError(friendlyError(signInFailure));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const resetToPhone = () => {
+    setAuthType("phone");
+    setStep("phone");
+    setPhone("");
+    setEmail("");
+    setCode("");
+    setPassword("");
+    setError("");
+    setSeconds(0);
+  };
+
+  const switchToEmail = () => {
+    setAuthType("email");
+    setStep("email");
+    setPhone("");
+    setEmail("");
+    setCode("");
+    setPassword("");
+    setError("");
+    setSeconds(0);
+  };
+
+  const switchToPassword = () => {
+    setAuthType("password");
+    setStep("password");
+    setPhone("");
+    setEmail("");
+    setCode("");
+    setPassword("");
+    setError("");
+    setSeconds(0);
+  };
+
+  const otpSentTo = authType === "phone" ? `${COUNTRY_CODE} ${digits}` : email;
+
   return (
     <div className="shell shell--centre">
       <div className="login">
         <Brand />
         <div>
           <h1 className="login__headline">Report a civic issue</h1>
-          <p className="login__sub">Sign in with your mobile number to file and track complaints.</p>
+          <p className="login__sub">Sign in to file and track complaints.</p>
         </div>
 
         {!configured ? (
@@ -98,44 +177,120 @@ export default function Login() {
           </p>
         ) : null}
 
-        <form className="login__form" onSubmit={step === "phone" ? sendCode : verifyCode}>
-          <div className="field">
-            <label className="field__label" htmlFor="phone">
-              Mobile number
-            </label>
-            <div className="input-group">
-              <span className="input-group__prefix">{COUNTRY_CODE}</span>
+        <div className="login__tabs" role="tablist">
+          <button
+            type="button"
+            className={`login__tab ${authType === "phone" ? "login__tab--active" : ""}`}
+            onClick={resetToPhone}
+          >
+            Mobile number
+          </button>
+          <button
+            type="button"
+            className={`login__tab ${authType === "email" ? "login__tab--active" : ""}`}
+            onClick={switchToEmail}
+          >
+            Email OTP
+          </button>
+          <button
+            type="button"
+            className={`login__tab ${authType === "password" ? "login__tab--active" : ""}`}
+            onClick={switchToPassword}
+          >
+            Email + password
+          </button>
+        </div>
+
+        <form
+          className="login__form"
+          onSubmit={step === "code" ? verifyCode : authType === "password" ? signInWithPassword : sendCode}
+        >
+          {authType === "phone" ? (
+            <div className="field">
+              <label className="field__label" htmlFor="phone">
+                Mobile number
+              </label>
+              <div className="input-group">
+                <span className="input-group__prefix">{COUNTRY_CODE}</span>
+                <input
+                  id="phone"
+                  className={`input ${phone && !phoneValid ? "input--invalid" : ""}`}
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  placeholder="10-digit number"
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                  disabled={step === "code" || busy === "send"}
+                />
+              </div>
+              {phone && !phoneValid ? (
+                <p className="field__error">Enter your 10-digit mobile number.</p>
+              ) : null}
+            </div>
+          ) : authType === "email" ? (
+            <div className="field">
+              <label className="field__label" htmlFor="email">
+                Email address
+              </label>
               <input
-                id="phone"
-                className={`input ${phone && !phoneValid ? "input--invalid" : ""}`}
-                type="tel"
-                inputMode="numeric"
-                autoComplete="tel-national"
-                placeholder="10-digit number"
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
+                id="email"
+                className={`input ${email && !emailValid ? "input--invalid" : ""}`}
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
                 disabled={step === "code" || busy === "send"}
               />
+              {email && !emailValid ? (
+                <p className="field__error">Enter a valid email address.</p>
+              ) : null}
             </div>
-            {phone && !phoneValid ? (
-              <p className="field__error">Enter your 10-digit mobile number.</p>
-            ) : null}
-          </div>
-
-          {step === "phone" ? (
-            <button
-              type="submit"
-              className="btn btn--primary btn--large btn--block"
-              disabled={!configured || !phoneValid || busy === "send"}
-            >
-              {busy === "send" ? <span className="btn__spinner" aria-hidden="true" /> : null}
-              Send OTP
-            </button>
           ) : (
             <>
               <div className="field">
+                <label className="field__label" htmlFor="pwd-email">
+                  Email address
+                </label>
+                <input
+                  id="pwd-email"
+                  className={`input ${email && !emailValid ? "input--invalid" : ""}`}
+                  type="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  disabled={busy === "signin"}
+                />
+                {email && !emailValid ? (
+                  <p className="field__error">Enter a valid email address.</p>
+                ) : null}
+              </div>
+
+              <div className="field">
+                <label className="field__label" htmlFor="pwd">
+                  Password
+                </label>
+                <input
+                  id="pwd"
+                  className="input"
+                  type="password"
+                  autoComplete="current-password"
+                  placeholder="Your password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  disabled={busy === "signin"}
+                />
+              </div>
+            </>
+          )}
+
+          {step === "code" ? (
+            <>
+              <div className="field">
                 <label className="field__label" htmlFor="otp">
-                  Enter the OTP sent to {COUNTRY_CODE} {digits}
+                  Enter the OTP sent to {otpSentTo}
                 </label>
                 <input
                   id="otp"
@@ -182,9 +337,27 @@ export default function Login() {
                   setError("");
                 }}
               >
-                Change number
+                Change contact
               </button>
             </>
+          ) : authType === "password" ? (
+            <button
+              type="submit"
+              className="btn btn--primary btn--large btn--block"
+              disabled={!configured || !emailValid || password.length < 1 || busy === "signin"}
+            >
+              {busy === "signin" ? <span className="btn__spinner" aria-hidden="true" /> : null}
+              Sign in
+            </button>
+          ) : (
+            <button
+              type="submit"
+              className="btn btn--primary btn--large btn--block"
+              disabled={!configured || (authType === "phone" && !phoneValid) || (authType === "email" && !emailValid) || busy === "send"}
+            >
+              {busy === "send" ? <span className="btn__spinner" aria-hidden="true" /> : null}
+              Send OTP
+            </button>
           )}
 
           {error ? (
