@@ -170,6 +170,17 @@ revoke all on public.complaints       from anon, authenticated;
 revoke all on public.admin_config     from anon, authenticated;
 revoke all on public.notification_log from anon, authenticated;
 
+-- The backend talks to PostgREST as service_role. Some projects do not give
+-- that role default privileges on tables created outside the dashboard, which
+-- surfaces as `42501 permission denied for table ...`. Grant it explicitly.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.users_private    to service_role;
+grant select, insert, update, delete on public.departments      to service_role;
+grant select, insert, update, delete on public.complaints       to service_role;
+grant select, insert, update, delete on public.admin_config     to service_role;
+grant select, insert, update, delete on public.notification_log to service_role;
+grant usage, select on all sequences in schema public to service_role;
+
 -- ----------------------------------------------------------------------------
 -- Private storage buckets (PRD §7, §9). Public access is off and no storage
 -- policies are created: files are only ever reachable through short-lived

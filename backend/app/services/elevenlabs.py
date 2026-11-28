@@ -5,9 +5,9 @@ import httpx
 from app.core.config import get_settings
 from app.core.errors import UPSTREAM_ERROR, ApiError, ServiceNotConfigured
 
-# Default multilingual voice; the exact voice is an open item
-# (docs/OPEN-QUESTIONS.md #9 covers language, the voice ID follows it).
-VOICE_ID = "21m00Tcm4TlvDq8ikWAM"
+# Sarah (premade). Library voices return 402 paid_plan_required on the free
+# plan, so the default must stay a premade voice. Language: OPEN-QUESTIONS #9.
+VOICE_ID = "EXAVITQu4vr4xnSDxMaL"
 _TIMEOUT = httpx.Timeout(45.0, connect=10.0)
 
 

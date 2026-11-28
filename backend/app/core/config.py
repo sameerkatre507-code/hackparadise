@@ -9,7 +9,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 REQUIRED_SETTINGS = (
     "supabase_url",
     "supabase_service_role_key",
-    "supabase_jwt_secret",
     "encryption_key",
     "admin_email",
     "cron_secret",
@@ -33,7 +32,9 @@ class Settings(BaseSettings):
     # Secrets — backend only.
     supabase_url: str
     supabase_service_role_key: str
-    supabase_jwt_secret: str
+    # Legacy HS256 projects only. Asymmetric projects (created after Oct 2025)
+    # leave this empty and the API verifies tokens against the project's JWKS.
+    supabase_jwt_secret: str = ""
     encryption_key: str
     admin_email: str
     cron_secret: str
@@ -46,6 +47,8 @@ class Settings(BaseSettings):
     elevenlabs_api_key: str | None = None
     whatsapp_api_token: str | None = None
     whatsapp_phone_number_id: str | None = None
+    # Approved Fast2SMS WhatsApp template that carries the alert text.
+    whatsapp_message_id: str | None = None
     sms_api_key: str | None = None
     sms_sender_id: str | None = None
     email_api_key: str | None = None

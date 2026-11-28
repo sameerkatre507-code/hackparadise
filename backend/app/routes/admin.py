@@ -191,7 +191,9 @@ async def complete_complaint(
 
     reference_code = reference(complaint_id)
     body = notifications.completion_message(reference_code, note)
-    delivered = await _notify_citizen(complaint_id, row.get("token_id"), reference_code, body)
+    delivered = await _notify_citizen(
+        complaint_id, row.get("token_id"), reference_code, body, note
+    )
 
     return {
         "id": complaint_id,
@@ -260,6 +262,7 @@ async def _notify_citizen(
     token_id: str | None,
     reference_code: str,
     body: str,
+    note: str,
 ) -> list[dict]:
     if not token_id:
         return []
@@ -285,7 +288,13 @@ async def _notify_citizen(
         ]
     else:
         results = [
-            await _deliver("whatsapp", notifications.send_whatsapp, phone, body),
+            await _deliver(
+                "whatsapp",
+                notifications.send_whatsapp,
+                phone,
+                body,
+                [reference_code, note],
+            ),
             await _deliver("voice", notifications.send_voice, phone, body),
         ]
 

@@ -15,12 +15,18 @@ _TIMEOUT = httpx.Timeout(15.0, connect=10.0)
 
 
 def _headers() -> dict[str, str]:
+    """Service-role headers for PostgREST and Storage.
+
+    Legacy `service_role` keys are JWTs and also travel as the Bearer token.
+    The newer `sb_secret_...` keys are not JWTs and must only go on `apikey`
+    (Supabase docs: secret keys are rejected when verified as a JWT).
+    """
     settings = get_settings()
-    return {
-        "apikey": settings.supabase_service_role_key,
-        "Authorization": f"Bearer {settings.supabase_service_role_key}",
-        "Content-Type": "application/json",
-    }
+    key = settings.supabase_service_role_key
+    headers = {"apikey": key, "Content-Type": "application/json"}
+    if key.startswith("eyJ"):
+        headers["Authorization"] = f"Bearer {key}"
+    return headers
 
 
 async def request(

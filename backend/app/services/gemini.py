@@ -15,7 +15,7 @@ import httpx
 from app.core.config import get_settings
 from app.core.errors import UPSTREAM_ERROR, ApiError, ServiceNotConfigured
 
-_MODEL = "gemini-2.5-flash"
+_MODEL = "gemini-3.5-flash"
 _ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 _TIMEOUT = httpx.Timeout(25.0, connect=10.0)
 
